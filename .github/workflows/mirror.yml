@@ -27,14 +27,22 @@ jobs:
       - name: Fetch all active alerts
         if: github.event_name != 'pull_request'
         run: python3 mirror_alerts.py alerts.geojson
-      - name: Publish latest GeoJSON
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Publish latest GeoJSON to repository
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
-          if ! gh release view latest >/dev/null 2>&1; then
-            gh release create latest alerts.geojson alerts-on-screen.geojson --target "$GITHUB_SHA" --title "Latest weather alerts" --notes "Active NOAA/NWS weather alerts, refreshed every five minutes." --latest
-          else
-            gh release upload latest alerts.geojson alerts-on-screen.geojson --clobber
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for file in alerts.geojson alerts-on-screen.geojson; do
+            if [ "$(stat -c%s "$file")" -ge 104857600 ]; then
+              echo "::error file=$file::GeoJSON exceeds the GitHub file size limit"
+              exit 1
+            fi
+          done
+          git add -- alerts.geojson alerts-on-screen.geojson
+          if git diff --cached --quiet; then
+            echo "Alerts unchanged"
+            exit 0
           fi
+          git commit -m "Update active weather alerts"
+          git push origin HEAD:main
