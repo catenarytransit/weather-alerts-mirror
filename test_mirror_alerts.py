@@ -2,7 +2,7 @@ import unittest
 from urllib.parse import urlsplit, parse_qs
 from mirror_alerts import (collect_alerts, LAYERS, DownloadTimeout,
                            on_screen_alerts, minor_alert_ids, MINOR_URL,
-                           collect_with_fallback, archive_features)
+                           collect_with_fallback, archive_features, flood_alerts)
 
 
 def geojson_page(ids, **extra):
@@ -172,6 +172,23 @@ class MapServerTests(unittest.TestCase):
 
 
 class DisplayTests(unittest.TestCase):
+    def test_flood_feed_is_a_lossless_subset_of_display(self):
+        products = ("Flash Flood Warning", "FLOOD WARNING", "Flood Advisory",
+                    "Tornado Warning", "Flood Warning", None)
+        collection = geojson_page(range(len(products)))
+        for feature, product in zip(collection["features"], products):
+            feature["properties"]["prod_type"] = product
+        collection["features"][4]["properties"]["severity"] = "Minor"
+        display = on_screen_alerts(collection, set())
+        flood = flood_alerts(display)
+        self.assertEqual(flood["features"], collection["features"][:2])
+        self.assertIs(flood["features"][0], collection["features"][0])
+        self.assertEqual(len(collection["features"]), len(products))
+
+    def test_empty_flood_feed_is_valid(self):
+        self.assertEqual(flood_alerts(geojson_page([])), geojson_page([]))
+
+
     def test_filter_preserves_full_snapshot(self):
         properties = [
             {"prod_type": "Small Craft Advisory"},
