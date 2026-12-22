@@ -295,6 +295,14 @@ def on_screen_alerts(collection, minor_ids):
     return {"type": "FeatureCollection", "features": features}
 
 
+def flood_alerts(display):
+    """Keep the same on-screen policy, but omit unrelated weather geometry."""
+    return {"type": "FeatureCollection", "features": [
+        feature for feature in display["features"]
+        if "flood" in str(feature["properties"].get("prod_type") or "").casefold()
+    ]}
+
+
 def write_geojson(output, collection):
     temporary = output.with_name(output.name + ".tmp")
     try:
@@ -310,11 +318,13 @@ def write_geojson(output, collection):
 def main():
     output = Path(sys.argv[1] if len(sys.argv) > 1 else "alerts.geojson")
     display_output = output.with_name(output.stem + "-on-screen.geojson")
+    flood_output = output.with_name(output.stem + "-flood.geojson")
     collection = collect_with_fallback()
     display = on_screen_alerts(collection, minor_alert_ids() if collection["features"] else set())
     print(f"Excluded {len(collection['features']) - len(display['features'])} on-screen alerts", flush=True)
     write_geojson(output, collection)
     write_geojson(display_output, display)
+    write_geojson(flood_output, flood_alerts(display))
 
 
 if __name__ == "__main__":
